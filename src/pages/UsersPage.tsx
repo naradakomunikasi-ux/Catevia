@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Plus, ShieldCheck, UserCheck } from 'lucide-react';
-import { UserRole } from '../types/catevia';
+import { Eye, EyeOff, KeyRound, Plus, ShieldCheck, UserCheck } from 'lucide-react';
+import { SystemUser, UserRole } from '../types/catevia';
 import { ROLE_PROFILES } from '../data/permissions';
 import { LINGKUNGAN_OPTIONS } from '../data/seedData';
 import {
   formatLoginIdentifier,
   isValidLoginIdentifier,
+  normalizeUsername,
   resolveLoginEmail,
-} from '../firebase';
+} from '../utils/localAuth';
 import { useApp } from '../context/AppContext';
 import { Button } from '../components/ui/Button';
 import { StatusIndicator } from '../components/ui/StatusIndicator';
@@ -41,7 +42,15 @@ const STANDARD_ROLE_TEMPLATES: Array<{
 ];
 
 export const UsersPage: React.FC = () => {
-  const { currentUser, users, addUser, updateUserRole, toggleUserActive, showToast } = useApp();
+  const {
+    currentUser,
+    users,
+    addUser,
+    updateUserRole,
+    toggleUserActive,
+    resetUserPassword,
+    showToast,
+  } = useApp();
 
   const [addOpen, setAddOpen] = useState(false);
   const [provisionOpen, setProvisionOpen] = useState(false);
@@ -58,6 +67,11 @@ export const UsersPage: React.FC = () => {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const [resetTarget, setResetTarget] = useState<SystemUser | null>(null);
+  const [resetPasswordVal, setResetPasswordVal] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [resetError, setResetError] = useState('');
+
   const [confirmToggleUserId, setConfirmToggleUserId] = useState<string | null>(null);
   const targetUser = users.find((u) => u.id === confirmToggleUserId);
 
@@ -71,19 +85,27 @@ export const UsersPage: React.FC = () => {
       setError('Masukkan username (huruf/angka, min. 3 karakter) atau alamat email yang valid.');
       return;
     }
-    if (password.length < 8) {
-      setError('Kata sandi akun minimal 8 karakter.');
+    if (password.length < 6) {
+      setError('Kata sandi akun lokal minimal 6 karakter.');
       return;
     }
     const cleanEmail = resolveLoginEmail(identifier);
-    if (users.some((u) => u.email.trim().toLowerCase() === cleanEmail)) {
-      setError('Username atau email tersebut sudah terdaftar di direktori pengguna Catevia.');
+    const cleanUsername = normalizeUsername(identifier);
+    if (
+      users.some(
+        (u) =>
+          u.email.trim().toLowerCase() === cleanEmail ||
+          (u.username && u.username.trim().toLowerCase() === cleanUsername)
+      )
+    ) {
+      setError('Username atau email tersebut sudah terdaftar di direktori pengguna lokal Catevia.');
       return;
     }
     setSaving(true);
     try {
       await addUser({
         name: name.trim(),
+        username: cleanUsername,
         email: cleanEmail,
         password,
         role: userRole,
@@ -104,15 +126,33 @@ export const UsersPage: React.FC = () => {
     }
   };
 
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    if (resetPasswordVal.length < 6) {
+      setResetError('Kata sandi baru minimal 6 karakter.');
+      return;
+    }
+    await resetUserPassword(resetTarget.id, resetPasswordVal);
+    setResetTarget(null);
+    setResetPasswordVal('');
+    setShowResetPassword(false);
+    setResetError('');
+  };
+
   const missingStandardAccounts = STANDARD_ROLE_TEMPLATES.filter((tpl) => {
     const targetEmail = resolveLoginEmail(tpl.username);
-    return !users.some((u) => u.email.trim().toLowerCase() === targetEmail);
+    return !users.some(
+      (u) =>
+        u.email.trim().toLowerCase() === targetEmail ||
+        u.username?.trim().toLowerCase() === tpl.username.toLowerCase()
+    );
   });
 
   const handleProvisionStandardAccounts = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (provisionPassword.length < 8) {
-      setProvisionError('Masukkan kata sandi minimal 8 karakter untuk akun peran standar.');
+    if (provisionPassword.length < 6) {
+      setProvisionError('Masukkan kata sandi minimal 6 karakter untuk akun peran standar.');
       return;
     }
     setProvisionError('');
@@ -123,6 +163,7 @@ export const UsersPage: React.FC = () => {
         try {
           await addUser({
             name: tpl.name,
+            username: tpl.username,
             email: resolveLoginEmail(tpl.username),
             password: provisionPassword,
             role: tpl.role,
@@ -213,9 +254,9 @@ export const UsersPage: React.FC = () => {
                       </div>
                       <div className="text-[12px] text-[#5B687A]">
                         <span className="font-mono text-[#082340]">
-                          {formatLoginIdentifier(u.email)}
+                          {formatLoginIdentifier(u.email, u.username)}
                         </span>
-                        {formatLoginIdentifier(u.email) !== u.email && (
+                        {formatLoginIdentifier(u.email, u.username) !== u.email && (
                           <span className="ml-1.5 text-[#7C899B]">({u.email})</span>
                         )}
                       </div>
@@ -245,18 +286,32 @@ export const UsersPage: React.FC = () => {
                       {u.lastActive}
                     </td>
                     <td className="py-3.5 px-5 text-right">
-                      {isSelf ? (
-                        <span className="text-[12px] text-[#69778A]">Terlindungi</span>
-                      ) : (
+                      <div className="inline-flex items-center justify-end gap-1">
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => setConfirmToggleUserId(u.id)}
-                          className={u.active ? 'text-[#B42318] hover:bg-[#FEF2F2]' : 'text-[#157347]'}
+                          icon={<KeyRound className="w-3.5 h-3.5" />}
+                          onClick={() => {
+                            setResetTarget(u);
+                            setResetPasswordVal('');
+                            setResetError('');
+                          }}
                         >
-                          {u.active ? 'Nonaktifkan' : 'Aktifkan'}
+                          Sandi
                         </Button>
-                      )}
+                        {isSelf ? (
+                          <span className="text-[12px] text-[#69778A] px-2">Terlindungi</span>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setConfirmToggleUserId(u.id)}
+                            className={u.active ? 'text-[#B42318] hover:bg-[#FEF2F2]' : 'text-[#157347]'}
+                          >
+                            {u.active ? 'Nonaktifkan' : 'Aktifkan'}
+                          </Button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -349,7 +404,7 @@ export const UsersPage: React.FC = () => {
                   setPassword(e.target.value);
                   setError('');
                 }}
-                placeholder="Minimal 8 karakter"
+                placeholder="Minimal 6 karakter"
                 className="w-full min-h-[40px] pl-3 pr-11 py-2 text-[14px] text-[#0D1B2A] bg-white border border-[#CBD4E1] rounded-[8px] focus:outline-none focus:ring-2 focus:ring-[#082340]/20 focus:border-[#082340]"
               />
               <button
@@ -390,7 +445,7 @@ export const UsersPage: React.FC = () => {
         open={provisionOpen}
         onClose={() => setProvisionOpen(false)}
         title="Siapkan Akun Peran Standar"
-        description="Buat sekaligus akun login Firebase & profil peran untuk akun non-admin yang belum terdaftar."
+        description="Buat sekaligus akun login lokal & profil peran untuk akun non-admin yang belum terdaftar."
         footer={
           <>
             <Button
@@ -444,7 +499,7 @@ export const UsersPage: React.FC = () => {
                   setProvisionPassword(e.target.value);
                   setProvisionError('');
                 }}
-                placeholder="Masukkan kata sandi (minimal 8 karakter)"
+                placeholder="Masukkan kata sandi (minimal 6 karakter)"
                 className="w-full min-h-[40px] pl-3 pr-11 py-2 text-[14px] text-[#0D1B2A] bg-white border border-[#CBD4E1] rounded-[8px] focus:outline-none focus:ring-2 focus:ring-[#082340]/20 focus:border-[#082340]"
               />
               <button
@@ -459,6 +514,62 @@ export const UsersPage: React.FC = () => {
             {provisionError && (
               <p className="mt-1.5 text-[12px] text-[#B42318]">{provisionError}</p>
             )}
+          </div>
+        </form>
+      </Modal>
+
+      {/* Reset Local Password Modal */}
+      <Modal
+        open={Boolean(resetTarget)}
+        onClose={() => setResetTarget(null)}
+        title="Ubah Kata Sandi Akun Lokal"
+        description={
+          resetTarget
+            ? `Tetapkan kata sandi baru untuk ${resetTarget.name} (${formatLoginIdentifier(resetTarget.email, resetTarget.username)}).`
+            : ''
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setResetTarget(null)}>
+              Batal
+            </Button>
+            <Button variant="primary" onClick={(e) => void handleResetPassword(e)}>
+              Simpan Kata Sandi
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={(e) => void handleResetPassword(e)} className="space-y-4">
+          <div>
+            <label
+              htmlFor="reset-user-password"
+              className="block text-[13px] font-medium text-[#0D1B2A] mb-1.5"
+            >
+              Kata Sandi Baru <span className="text-[#B42318]">*</span>
+            </label>
+            <div className="relative">
+              <input
+                id="reset-user-password"
+                type={showResetPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={resetPasswordVal}
+                onChange={(e) => {
+                  setResetPasswordVal(e.target.value);
+                  setResetError('');
+                }}
+                placeholder="Minimal 6 karakter"
+                className="w-full min-h-[40px] pl-3 pr-11 py-2 text-[14px] text-[#0D1B2A] bg-white border border-[#CBD4E1] rounded-[8px] focus:outline-none focus:ring-2 focus:ring-[#082340]/20 focus:border-[#082340]"
+              />
+              <button
+                type="button"
+                aria-label={showResetPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                onClick={() => setShowResetPassword((prev) => !prev)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-[6px] text-[#5B687A] hover:text-[#082340] cursor-pointer"
+              >
+                {showResetPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            {resetError && <p className="mt-1.5 text-[12px] text-[#B42318]">{resetError}</p>}
           </div>
         </form>
       </Modal>

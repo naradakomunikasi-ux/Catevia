@@ -159,9 +159,18 @@ export interface StudyMaterial {
   completedByCurrentUser?: boolean;
 }
 
+export interface LocalAuthUser {
+  uid: string;
+  username: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+}
+
 export interface SystemUser {
   id: string;
   uid?: string;
+  username?: string;
   name: string;
   email: string;
   role: UserRole;

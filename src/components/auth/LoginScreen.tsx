@@ -1,10 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ExternalLink, Eye, EyeOff, Lock, ShieldCheck, User, Users } from 'lucide-react';
-import {
-  AUTH_USERNAME_DOMAIN,
-  FIREBASE_AUTH_PROVIDERS_URL,
-  resolveLoginEmail,
-} from '../../firebase';
+import { ArrowLeft, Eye, EyeOff, Lock, ShieldCheck, User, Users } from 'lucide-react';
+import { DEFAULT_LOCAL_PASSWORD } from '../../utils/localAuth';
 import { CATEVIA_LOGO_PATH } from '../layout/Sidebar';
 import { Button } from '../ui/Button';
 
@@ -24,27 +20,25 @@ interface NonAdminRoleAccount {
   defaultPassword: string;
 }
 
-const NON_ADMIN_DEMO_PASSWORD = '12345678';
-
 // Non-admin role access reference (Admin account is intentionally excluded here)
 const NON_ADMIN_ROLE_ACCOUNTS: NonAdminRoleAccount[] = [
   {
     roleLabel: 'Katekis / Staf Operasional',
     personHint: 'Pengelolaan peserta, kelas & kehadiran',
     username: 'katekis',
-    defaultPassword: NON_ADMIN_DEMO_PASSWORD,
+    defaultPassword: DEFAULT_LOCAL_PASSWORD,
   },
   {
     roleLabel: 'Pastor Paroki / Penyetuju',
     personHint: 'Tinjauan & persetujuan kelayakan sakramen',
     username: 'pastor',
-    defaultPassword: NON_ADMIN_DEMO_PASSWORD,
+    defaultPassword: DEFAULT_LOCAL_PASSWORD,
   },
   {
     roleLabel: 'Peserta / Umat',
     personHint: 'Jadwal kelas, unggah berkas & materi',
     username: 'peserta',
-    defaultPassword: NON_ADMIN_DEMO_PASSWORD,
+    defaultPassword: DEFAULT_LOCAL_PASSWORD,
   },
 ];
 
@@ -63,9 +57,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [logoError, setLogoError] = useState(false);
 
   const activeError = localError || error;
-  const isProviderDisabledError = Boolean(
-    activeError && activeError.toLowerCase().includes('email/password belum diaktifkan')
-  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,9 +80,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setLocalError(null);
     onClearError?.();
   };
-
-  const previewResolvedEmail =
-    identifier.trim() && !identifier.includes('@') ? resolveLoginEmail(identifier) : null;
 
   return (
     <div className="min-h-screen bg-[#F8F9FB] flex flex-col items-center justify-center px-4 py-10">
@@ -126,27 +114,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             Masuk ke Portal Catevia
           </h1>
           <p className="mt-1.5 text-[14px] text-[#4D5B6D] leading-relaxed">
-            Masukkan username atau email dan kata sandi Anda untuk mengakses portal katekese paroki.
+            Masukkan username atau email lokal dan kata sandi Anda untuk mengakses portal katekese paroki.
           </p>
         </div>
 
         {activeError && (
           <div
             role="alert"
-            className="mt-5 px-3.5 py-3 rounded-[8px] bg-[#FEF2F2] border border-[#FECACA] text-[13px] text-[#B42318] leading-snug space-y-2"
+            className="mt-5 px-3.5 py-3 rounded-[8px] bg-[#FEF2F2] border border-[#FECACA] text-[13px] text-[#B42318] leading-snug"
           >
             <p>{activeError}</p>
-            {isProviderDisabledError && (
-              <a
-                href={FIREBASE_AUTH_PROVIDERS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 text-[#991B1B]"
-              >
-                <span>Buka Firebase Console Sign-in Method</span>
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
-            )}
           </div>
         )}
 
@@ -178,11 +155,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 className="w-full min-h-[42px] pl-9 pr-3 py-2 text-[14px] text-[#0D1B2A] bg-white border border-[#CBD4E1] rounded-[8px] focus:outline-none focus:ring-2 focus:ring-[#082340]/20 focus:border-[#082340]"
               />
             </div>
-            {previewResolvedEmail && (
-              <p className="mt-1 text-[12px] text-[#5B687A]">
-                ID akun sistem: <span className="font-mono text-[#082340]">{previewResolvedEmail}</span>
-              </p>
-            )}
           </div>
 
           <div>
@@ -232,9 +204,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="text-[13px] font-semibold text-[#0D1B2A] flex items-center gap-1.5">
               <Users className="w-4 h-4 text-[#082340]" aria-hidden="true" />
-              <span>Akun Akses Peran</span>
+              <span>Akun Lokal Akses Peran</span>
             </h2>
-            <span className="text-[11px] font-mono text-[#69778A]">@{AUTH_USERNAME_DOMAIN}</span>
+            <span className="text-[11px] font-medium text-[#69778A]">Autentikasi Lokal</span>
           </div>
 
           <div className="divide-y divide-[#EEF1F6] border border-[#E2E7EF] rounded-[10px] bg-[#FAFBFC] overflow-hidden">
@@ -271,8 +243,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         <div className="mt-5 pt-4 border-t border-[#EEF1F6] flex items-start gap-2.5 text-[12px] text-[#5B687A] leading-relaxed">
           <ShieldCheck className="w-4 h-4 text-[#082340] shrink-0 mt-0.5" aria-hidden="true" />
           <p>
-            Pendaftaran akun pengguna baru hanya dilakukan melalui menu Administrasi oleh
-            Administrator Paroki.
+            Autentikasi berjalan secara lokal tanpa Firebase. Penambahan akun baru dikelola melalui
+            menu Administrasi oleh Administrator.
           </p>
         </div>
       </div>

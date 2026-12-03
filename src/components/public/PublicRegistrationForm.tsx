@@ -30,7 +30,7 @@ import {
   formatLoginIdentifier,
   isValidLoginIdentifier,
   resolveLoginEmail,
-} from '../../firebase';
+} from '../../utils/localAuth';
 import { Button } from '../ui/Button';
 import { SearchableSelect, SelectField, Textarea, TextInput } from '../ui/Input';
 
